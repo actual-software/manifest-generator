@@ -86,18 +86,12 @@ Relationships:
 
 ---
 
-## Task Inputs
+## Key Flows
 
-(pipeline-critical — verify before running factory)
-
-| Agent     | Receives                                           | From                              |
-|-----------|---------------------------------------------------|-----------------------------------|
-| Planner   | Feature request + PROJECT_MANIFEST.md              | Human requester + this file       |
-| Architect | Planner work package + Tech Stack section          | Planner output                    |
-| Designer  | Architect ADR + Domain Model section               | Architect output                  |
-| Coder     | Designer spec + Conventions section                | Designer output                   |
-| Reviewer  | Code diff + Review Standards section               | Coder output (feature branch)     |
-| Deployer  | Reviewer report + Release Criteria section         | Reviewer output                   |
+1. **Guest checkout**: browse menu → customize item → add to cart → enter contact and delivery info → pay with Stripe → receive confirmation email → track the order from the link in the email
+2. **Logged-in checkout**: the same as guest checkout, with the address filled in and the order saved to the customer's history
+3. **Kitchen queue**: staff member logs in with PIN → sees the live queue → taps an item to mark it in-progress → taps again to mark it ready → the order moves to ready for pickup or out for delivery once all its items are ready
+4. **Menu management**: manager logs in → opens the menu tab → edits an item's price or availability → the change applies to new orders at once
 
 ## Services to Connect
 
@@ -120,7 +114,7 @@ Relationships:
 - [ ] Order status updates appear in real time for customers tracking their order
 - [ ] All Stripe webhook events handled idempotently (duplicate webhook events do not create duplicate orders)
 
-### Factory-Level Success
+### Project-Level Success
 
 - [ ] Menu page loads in < 2s on simulated 4G throttle (Lighthouse Performance ≥ 90)
 - [ ] Zero lost orders: if WebSocket drops and reconnects, kitchen queue shows current state
@@ -135,9 +129,9 @@ Relationships:
 
 ### Spec Compliance
 
-- Every PR must reference a Designer spec in `design/` — no spec, no merge
-- API response shapes must match the spec exactly (field names, types, nullability)
-- WebSocket event names and payload shapes must match the spec
+- Every change names the Key Flow or Success Criterion it serves
+- API response shapes must match the documented API contract exactly (field names, types, nullability)
+- WebSocket event names and payload shapes must match the documented contract
 - OrderItem status transitions must follow `received → in-progress → ready` — no skipping stages
 
 ### Style
@@ -170,7 +164,7 @@ Relationships:
 ### Required (all must PASS)
 
 1. [ ] All unit and e2e tests pass on CI (zero failures, zero skipped)
-2. [ ] No High severity Reviewer findings open
+2. [ ] No High severity review findings open
 3. [ ] Stripe webhook handling verified against test-mode events (placed, payment_intent.succeeded, payment_intent.payment_failed)
 4. [ ] Menu page Lighthouse audit: Performance ≥ 90, LCP ≤ 2.0s on 4G throttle
 5. [ ] Database migrations run cleanly on staging from the previous deployed version

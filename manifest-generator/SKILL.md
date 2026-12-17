@@ -1,25 +1,56 @@
 ---
 name: manifest-generator
-version: 1.0.0
+version: 2.0.0
 description: |
-  Turns a free-form project description into PROJECT_MANIFEST.md and
-  SOFTWARE_FACTORY_MANIFEST.md for a 6-agent software factory pipeline.
+  Turns a free-form project description into two files that stay apart:
+  PROJECT_MANIFEST.md, about the project alone, and SOFTWARE_FACTORY_MANIFEST.md,
+  about the software factory that builds projects of that kind, written from
+  whatever agents, formulas, orders, gates and packs that factory has.
   Agent-agnostic: works in Claude Code, Codex CLI, Gemini CLI.
 allowed-tools:
-  - Write
   - Read
+  - Glob
+  - Grep
+  - Write
   - AskUserQuestion
+  - Bash(gc cities list:*)
+  - Bash(gc rig list:*)
+  - Bash(gc agent list:*)
+  - Bash(gc formula list:*)
+  - Bash(gc formula show:*)
+  - Bash(gc order list:*)
+  - Bash(gc order show:*)
+  - Bash(gc import list:*)
 ---
 
 # ManifestGenerator
 
-Given a project description, produce two files in the current directory:
+Given a project description and the factory that will build it, produce two files in the current directory:
 
-1. `PROJECT_MANIFEST.md` — structured project context every factory agent reads
-2. `SOFTWARE_FACTORY_MANIFEST.md` — the 6-agent SDLC pipeline blueprint
+1. `PROJECT_MANIFEST.md`: the project alone. What it is, who uses it, its stack, domain, conventions, constraints and standards.
+2. `SOFTWARE_FACTORY_MANIFEST.md`: the factory alone. Its agents, formulas, orders, gates and packs as they are, and the general capabilities it needs to build projects of this kind.
+
+Each file has a template beside this SKILL.md, in the skill's own folder:
+
+- `PROJECT_MANIFEST.template.md`
+- `SOFTWARE_FACTORY_MANIFEST.template.md`
+
+Read a template when you reach the phase that writes its file. Keep its headings and their order, replace every bracketed placeholder, and leave out its HTML comment.
 
 Execute each phase in order. Do not skip phases. Do not proceed past a STOP until
 you have the required input.
+
+---
+
+## The Separation Rule
+
+The two manifests answer different questions, so neither one carries the other's subject.
+
+**PROJECT_MANIFEST.md names no factory component.** No agent, formula, order, gate, pack, pipeline stage or orchestrator, and no role written as an actor ("the Reviewer checks", "the Coder follows"). State what any change must meet ("every change matches the documented API contract"), not who enforces it. Someone who has never seen the factory should find nothing missing.
+
+**SOFTWARE_FACTORY_MANIFEST.md names no project.** No project name or slug, no entity from the Domain Model, no user role, feature, flow or screen of the project, and no rig or repository named after it. State the kind of project the factory handles and the capabilities that kind needs ("apply and roll back PostgreSQL migrations", "verify a payment provider's signed webhooks in test mode"). Where an agent needs project detail, point it at a PROJECT_MANIFEST.md section by name.
+
+Technologies, languages, frameworks and kinds of service may appear in both files: in one they describe the project, in the other a capability.
 
 ---
 
@@ -50,7 +81,7 @@ Before anything else, check for existing output files (use Read tool — expect 
 
 **PROJECT_MANIFEST.md exists, SOFTWARE_FACTORY_MANIFEST.md does NOT:**
 Read `PROJECT_MANIFEST.md` into context. Skip Phases 1–5.
-Tell the user: "Found existing PROJECT_MANIFEST.md — skipping to factory manifest generation."
+Tell the user: "Found existing PROJECT_MANIFEST.md — skipping to the factory manifest."
 Jump to Phase 6.
 
 **Both exist:**
@@ -81,13 +112,16 @@ Check the user's current message or invocation arguments:
 - Neither → ask: "Paste your project description, or describe what you're building.
   Include what it does, who uses it, the tech stack if chosen, and any constraints."
 
+Also note any factory the user named (a folder, or a Gas City city). Phase 6 starts there.
+Read nothing from the factory before Phase 6, so nothing about it shapes the project manifest.
+
 STOP. Do not proceed until a description is in context.
 
 ---
 
 ## Phase 2: Extraction
 
-Map the description against the 11 PROJECT_MANIFEST sections. For each, assign:
+Map the description against the 11 sections of `PROJECT_MANIFEST.template.md`. For each, assign:
 
 - **EXTRACTED** — specific, project-named content present (real technology names, actual
   user roles, concrete constraints, named entities)
@@ -116,21 +150,25 @@ to calibrate what "EXTRACTED" looks like per section. **Do not use example conte
         conventional commits; Python → snake_case, test_*.py, etc.)
       → label: (default — update when scaffolded)
 
-    Section 7: Task Inputs
-      → derive from Domain Model + fixed pipeline sequence
-      → label: (pipeline-critical — verify before running factory)
-      → note: weak Domain Model = weak Task Inputs; this breaks pipeline sequencing
+    Section 7: Key Flows
+      → derive from the users in Overview and the entities in Domain Model:
+        what each kind of user does, step by step
+      → label: (derived — confirm with the people who use it)
 
     Section 8: Services to Connect
       → empty table if not mentioned
 
     Section 10: Review Standards
-      → generic rules appropriate to the detected tech stack
+      → generic rules appropriate to the detected tech stack, written as what
+        every change must meet
       → label: (default — customize for this project)
 
     Section 11: Release Criteria
       → generic checklist appropriate to the project type
       → label: (default — customize for this project)
+
+A defaultable section the description already covers is EXTRACTED: write it from
+the description, with no label.
 
 After mapping, identify which always-ask sections are PARTIAL or MISSING.
 Proceed to Phase 3.
@@ -155,7 +193,7 @@ Never ask about a section that is already EXTRACTED.
 "Can you name the core data entities? For example: Order, Customer, Staff — the main
 'things' your system tracks and stores."
 Accept the second answer regardless. If still no entity names, mark FILLED but add
-label `(weak — strengthen Section 4 before running factory)`.
+label `(weak — strengthen Section 4 before work starts)`.
 
 STOP. Do not proceed until all always-ask sections are FILLED.
 
@@ -174,6 +212,8 @@ and label it `(generated — verify before use)`.
 For any always-ask section still a placeholder: this should not happen (Phase 3
 should have caught it). If it somehow did, ask one targeted question now.
 
+Then apply the project half of the Separation Rule. Look through the draft for words about a factory: agent, pipeline, workflow, formula, gate, pack, factory, orchestrator, a scheduled job, a work package, and role names used as actors (Planner, Architect, Designer, Coder, Reviewer, Deployer, or any role the description gave its factory). Rewrite each hit as something the project requires, or drop it when it only described how work gets done. Domain words that happen to match, such as a customer's Order, stay.
+
 Proceed to Phase 5.
 
 ---
@@ -182,316 +222,94 @@ Proceed to Phase 5.
 
 Call FILE_WRITE_GUARD("PROJECT_MANIFEST.md").
 
-Write `PROJECT_MANIFEST.md` to the current directory using the Write tool.
-Use the PROJECT_MANIFEST template defined in the Schema section below.
-Fill every section. No section may remain empty or contain template placeholder text.
+Read `PROJECT_MANIFEST.template.md` from this skill's folder, fill every section, and
+write `PROJECT_MANIFEST.md` to the current directory using the Write tool. No section
+may remain empty or contain template placeholder text.
 
 Report: "PROJECT_MANIFEST.md written. N/11 sections extracted from description,
 M filled via Q&A, K generated as defaults."
 
 ---
 
-## Phase 6: Generate SOFTWARE_FACTORY_MANIFEST
+## Phase 6: Read the Factory
+
+The factory manifest describes the factory that exists, so read it before writing anything about it. A factory is whatever runs the agents: a Gas City city, another orchestrator's configuration, or a process a team follows by hand. Its components come in these kinds:
+
+| Kind | Description | Gas City location |
+|------|-------------|-------------------|
+| Agent | A role that does work: plans, codes, reviews, merges, coordinates | `[[agent]]` tables; `agents/<name>/` in the city and its packs |
+| Formula | A workflow: ordered steps, each routed to an agent, with checks and retries | `formulas/*.formula.toml` |
+| Order | A trigger that starts work on a schedule, an event or a condition | `orders/*.toml` |
+| Gate | A point where work waits for a person's approval, an automated check or an event | `[steps.gate]` tables and check steps in formulas; approval steps routed to a person |
+| Pack | A bundle of agents, formulas, orders and scripts the factory imports | `[imports.*]` in `pack.toml`; `packs/` folders |
+| Other | Skills, MCP servers, commands, and the rigs (repositories) the factory works in | `skills/`, `mcp/`, `commands/`; `[[rigs]]` in `city.toml` |
+
+No kind has a fixed count. A factory with one agent and no gates is as valid as one with twenty agents.
+
+**6a. Locate it.** Use the first of these that applies:
+
+1. The factory the user named in Phase 1.
+2. The current folder or one of its parents holds `city.toml`: that folder is a Gas City city.
+3. `gc` is installed: run `gc cities list`. One city → ask the user to confirm it. Several → ask which one.
+4. Otherwise ask: "Where is your factory's folder? For Gas City, that's the city folder holding city.toml. You can also list its agents, workflows, schedules and approval points yourself, or say 'none' to get a proposed factory."
+
+**6b. Read it.** Run read-only commands and read files, nothing else. Never start, stop, sling to, edit or install anything in the factory, and skip `.env` files and anything else that holds credentials.
+
+- **Gas City with `gc` installed.** Run `gc agent list --json`, `gc formula list`, `gc order list`, `gc import list` and `gc rig list`. Then run `gc formula show <name>` for each formula an agent or order uses, or that the user names, for its steps, the agent each step routes to, and its checks, retries and gates. `gc order show <name>` gives an order's trigger and target. Run each one as a single command with the city folder passed last, such as `gc agent list --json --city <city folder>`: that shape matches this skill's `allowed-tools`, while a `cd`, a pipe or `--city` before the subcommand needs the user's approval.
+- **Gas City without `gc`, or a command fails.** Use Glob in the city folder for `city.toml`, `pack.toml`, `agents/*/*`, `formulas/*.toml` and `orders/*.toml`, read each file, and do the same in every pack the city imports from a local path.
+- **Another orchestrator.** Read the files that define its agents, workflows, schedules and approvals.
+
+Record each component as one row: kind, name, one line on what it does, and the command or file it came from. When a pack brings many formulas, record the ones an agent or order uses and count the rest in one row. Count rigs; never record their names, since a rig is usually named after its project.
+
+**6c. Ask for what the files can't say.** In one batch, ask only about what 6b left unknown:
+
+- Approval points the team keeps by habit, not in config ("someone reads every plan before work starts").
+- What must never be automated.
+- What a component does, when neither its name nor its definition says.
+
+**No factory yet.** If the user says "none", read nothing. Phase 7 proposes components, and every row they add is labeled `(proposed)`.
+
+---
+
+## Phase 7: Derive Required Capabilities
 
 Use the PROJECT_MANIFEST content already in context (generated in Phase 5, or read
 in Phase 0 resume). Do not re-read from disk.
 
-Fill the 7 SOFTWARE_FACTORY_MANIFEST sections:
-
-**Section 1 — Factory Overview**
-One paragraph: project name + "This factory runs a 6-agent sequential pipeline..." +
-tech stack summary drawn from the project manifest.
-
-**Section 2 — Pipeline Sequence**
-Fixed 6-agent sequence. Use the project name (lowercased, hyphenated) as <slug>:
-
-    1. Planner
-       Reads:  feature request + PROJECT_MANIFEST.md
-       Writes: work-packages/<slug>.md
-
-    2. Architect
-       Reads:  Planner work package + Tech Stack section of PROJECT_MANIFEST.md
-       Writes: docs/adr/NNNN-<slug>.md
-
-    3. Designer
-       Reads:  Architect ADR + Domain Model section of PROJECT_MANIFEST.md
-       Writes: design/<slug>-spec.md
-
-    4. Coder
-       Reads:  Designer spec + Conventions section of PROJECT_MANIFEST.md
-       Writes: src/ on feature branch <slug>-<feature>
-
-    5. Reviewer
-       Reads:  code diff + Review Standards section of PROJECT_MANIFEST.md
-       Writes: review-reports/<slug>-review.md
-
-    6. Deployer
-       Reads:  Reviewer report + Release Criteria section of PROJECT_MANIFEST.md
-       Writes: release-gates/<slug>-gate.md
-
-**Section 3 — Human Gates**
-
-    Gate 1: After Architect — human approves ADR before Designer runs.
-    Gate 2: After Reviewer — human approves review report before Deployer runs.
-
-**Section 4 — Per-Agent System Prompt Seeds**
-Use this template for each of the 6 agents:
-
-    "You are the {Agent} for {ProjectName}. You {role description} using
-    {relevant manifest sections} in PROJECT_MANIFEST.md."
-
-Fill in:
-- {ProjectName}: from Section 1 (Overview) of the project manifest
-- {Agent}: Planner / Architect / Designer / Coder / Reviewer / Deployer
-- {role description}: appropriate to the agent's function
-- {relevant manifest sections}: the sections that agent reads
-
-Each seed MUST contain the project name AND at least one domain entity name from
-Section 4 (Domain Model) of the project manifest. If the domain model is weak
-(labeled "weak"), add to each seed: `(update with domain entities once Section 4
-is strengthened)`.
-
-Example seeds for "Fired Up Pizza":
-
-    Planner:   "You are the Planner for Fired Up Pizza. You decompose feature
-               requests into work packages using the Domain Model and Tech Stack
-               in PROJECT_MANIFEST.md."
-
-    Architect: "You are the Architect for Fired Up Pizza. You write architectural
-               decision records using the Tech Stack and Constraints in
-               PROJECT_MANIFEST.md."
-
-    Designer:  "You are the Designer for Fired Up Pizza. You write UX specs and
-               interaction designs using the Domain Model and Conventions in
-               PROJECT_MANIFEST.md."
-
-    Coder:     "You are the Coder for Fired Up Pizza. You implement features
-               following the Conventions and Task Inputs in PROJECT_MANIFEST.md."
-
-    Reviewer:  "You are the Reviewer for Fired Up Pizza. You enforce the Review
-               Standards in PROJECT_MANIFEST.md against every code diff."
-
-    Deployer:  "You are the Deployer for Fired Up Pizza. You gate releases against
-               the Release Criteria in PROJECT_MANIFEST.md."
-
-**Section 5 — Quality Gates**
-Copy the Review Standards and Release Criteria sections from the project manifest.
-Organize as: "Stage N passes when: [criteria]" for each of the 6 stages.
-
-**Section 6 — Orchestrator Configuration**
-
-    Coordination pattern: sequential pipeline with handoffs
-    Failure handling: stop pipeline at failing agent, surface error to human
-    Retry policy: no automatic retries (human decides whether to re-run)
-    Branch strategy: feature branch per work item, merge after Deployer gate passes
-
-**Section 7 — Conventions Reference**
-Copy verbatim from Section 5 (Conventions) of the project manifest.
+1. **Project kind.** Describe it in one or two sentences, with every project name left out: languages and frameworks, data stores, kinds of external service, deployment targets and test types, plus any constraint that changes how work is done (data retention, device targets, performance budgets).
+2. **Capabilities.** List what a factory needs to build, check and release projects of that kind, drawn from Tech Stack, Services to Connect, Constraints, Review Standards and Release Criteria. Write each one as an action on a kind of thing: "run unit and browser end-to-end suites for a TypeScript web app", "apply and roll back PostgreSQL migrations", "measure page load on a throttled mobile connection". Name the technique, not the project feature behind it, in examples too: "de-duplicate repeated webhook deliveries", not "keep an order from being charged twice".
+3. **Coverage.** Map each capability to the Phase 6 components that provide it and mark it **covered**, **partial** or **gap**. For a partial or a gap, name the kind of component that would close it, labeled `(proposed)`. With no factory, every capability gets a proposed component.
 
 ---
 
-## Phase 7: Validate and Write
+## Phase 8: Write SOFTWARE_FACTORY_MANIFEST.md
 
-Validation checks before writing. Fix any failure by regenerating the section
-using in-context project manifest content.
+Read `SOFTWARE_FACTORY_MANIFEST.template.md` from this skill's folder and fill its seven
+sections from Phases 6 and 7:
 
-1. All 6 agents in Pipeline Sequence have non-empty Reads and Writes — PASS or fix.
-2. Gate 1 is after Architect, Gate 2 is after Reviewer (not Deployer) — PASS or fix.
-3. All 6 seeds contain the project name AND at least one domain entity — PASS or fix.
-4. Quality Gates section is non-empty and non-generic — PASS or fix.
+1. **Factory Overview**: the project kind, what runs the factory, and its shape in a sentence or two: how many agents, which workflows start work, where people step in.
+2. **Components**: one row per component from Phase 6, grouped by kind, plus the proposed rows from Phase 7.
+3. **Required Capabilities**: the Phase 7 table.
+4. **Workflows**: one block per formula or workflow in use, with its steps in order, the agent each step routes to, what each step reads and writes, and where gates sit. Use the factory's own names, and as many steps as the workflow has.
+5. **Gates**: one row per gate: where it sits, its kind (human approval, automated check or wait) and what it passes on. A gate that checks project rules cites Review Standards or Release Criteria in PROJECT_MANIFEST.md by section name.
+6. **Agent Roles**: one entry per agent in Components, each with a one-sentence prompt seed: "You are the {agent} in this factory. You {role}, reading {sections} of PROJECT_MANIFEST.md for project detail."
+7. **Orchestration**: what starts work (orders and their triggers, or by hand), failure handling and retries as configured, the branch and merge strategy, and what is never automated.
+
+Validation checks before writing. Fix any failure by regenerating that section.
+
+1. Every agent named in Workflows, Gates or Agent Roles has a row in Components — PASS or fix.
+2. Every Components row came from the factory or the user, or is labeled `(proposed)` — PASS or fix.
+3. Every capability has a status, and every partial or gap names a proposed component — PASS or fix.
+4. **Separation, factory half:** look through the draft for the project's name and slug, each entity in Domain Model, each user role in Overview and each flow in Key Flows. Rewrite each hit as the general capability, or drop it. A word that is also the factory's own term, such as a Gas City order or a bead store, stays where it means the factory's — PASS or fix.
+5. **Separation, project half:** look through PROJECT_MANIFEST.md for the name of each component in Components. A hit that names the component, not an ordinary word, breaks the rule. If this run wrote PROJECT_MANIFEST.md, edit that line to state the project's need without the name; if it existed before, tell the user which line to change — PASS or fix.
 
 Call FILE_WRITE_GUARD("SOFTWARE_FACTORY_MANIFEST.md").
 
 Write `SOFTWARE_FACTORY_MANIFEST.md` to the current directory.
 
-Report: "SOFTWARE_FACTORY_MANIFEST.md written and validated.
-Both manifests ready — your 6-agent factory has context."
-
----
-
-## PROJECT_MANIFEST Schema
-
-Write the output file with exactly this structure. Fill every section.
-
-    # Project Manifest: [Project Name]
-
-    ## Overview
-
-    [One paragraph: what the software does and who uses it.]
-
-    ## Tech Stack
-
-    | Layer    | Technology | Notes |
-    |----------|-----------|-------|
-    | Frontend |           |       |
-    | Styling  |           |       |
-    | State    |           |       |
-    | Routing  |           |       |
-    | Backend  |           |       |
-    | Database |           |       |
-    | Testing  |           |       |
-    | Linting  |           |       |
-
-    ## Project Structure
-
-    [Top-level directory tree, annotated. Label (proposed) if pre-code.]
-
-    ## Domain Model
-
-    [Core entities, their fields, and their relationships.]
-
-    ## Conventions
-
-    - File naming:
-    - Test files:
-    - API routes:
-    - Commits:
-    - Branches:
-
-    ## Constraints
-
-    - [Explicit out-of-scope items or disallowed approaches.]
-
-    ---
-
-    ## Task Inputs
-
-    | Agent     | Receives                  | From                     |
-    |-----------|--------------------------|--------------------------|
-    | Planner   |                          |                          |
-    | Architect |                          |                          |
-    | Designer  |                          |                          |
-    | Coder     |                          |                          |
-    | Reviewer  |                          |                          |
-    | Deployer  |                          |                          |
-
-    ## Services to Connect
-
-    | Service | Purpose | Config |
-    |---------|---------|--------|
-    |         |         |        |
-
-    ## Success Criteria
-
-    ### Per-Feature Success
-
-    - [ ]
-    - [ ]
-
-    ### Factory-Level Success
-
-    - [ ]
-    - [ ]
-
-    ---
-
-    ## Review Standards
-
-    ### Spec Compliance
-
-    - [Rules the Reviewer enforces against the Designer's spec.]
-
-    ### Style
-
-    - [Project-specific style rules.]
-
-    ### Security
-
-    - [Project-specific security rules.]
-
-    ### Severity Scale
-
-    - **Low**: cosmetic issues, minor inconsistencies
-    - **Medium**: functional gaps, missing edge cases
-    - **High**: data loss, security vulnerability, spec violation
-
-    ---
-
-    ## Release Criteria
-
-    ### Required (all must PASS)
-
-    1. [ ]
-    2. [ ]
-
-    ### Informational (reported but non-blocking)
-
-    - [metric 1]
-
----
-
-## SOFTWARE_FACTORY_MANIFEST Schema
-
-Write the output file with exactly this structure.
-
-    # Software Factory Manifest: [Project Name]
-
-    ## Factory Overview
-
-    [Project name. This factory runs a 6-agent sequential pipeline (Planner →
-    Architect → Designer → Coder → Reviewer → Deployer) with two human gates.
-    Tech stack: [summary from PROJECT_MANIFEST.md].]
-
-    ## Pipeline Sequence
-
-    1. **Planner**
-       - Reads: feature request + PROJECT_MANIFEST.md
-       - Writes: work-packages/[slug].md
-
-    2. **Architect**
-       - Reads: Planner work package + Tech Stack section
-       - Writes: docs/adr/NNNN-[slug].md
-
-    3. **Designer**
-       - Reads: Architect ADR + Domain Model section
-       - Writes: design/[slug]-spec.md
-
-    4. **Coder**
-       - Reads: Designer spec + Conventions section
-       - Writes: src/ on feature branch [slug]-[feature]
-
-    5. **Reviewer**
-       - Reads: code diff + Review Standards section
-       - Writes: review-reports/[slug]-review.md
-
-    6. **Deployer**
-       - Reads: Reviewer report + Release Criteria section
-       - Writes: release-gates/[slug]-gate.md
-
-    ## Human Gates
-
-    - **Gate 1 — After Architect:** Human approves ADR before Designer runs.
-    - **Gate 2 — After Reviewer:** Human approves review report before Deployer runs.
-
-    ## Per-Agent System Prompt Seeds
-
-    **Planner:** "[seed]"
-
-    **Architect:** "[seed]"
-
-    **Designer:** "[seed]"
-
-    **Coder:** "[seed]"
-
-    **Reviewer:** "[seed]"
-
-    **Deployer:** "[seed]"
-
-    ## Quality Gates
-
-    [Per-stage pass criteria drawn from Review Standards and Release Criteria in
-    PROJECT_MANIFEST.md. Format: "Stage N (AgentName) passes when: [criteria]".]
-
-    ## Orchestrator Configuration
-
-    - Coordination pattern: sequential pipeline with handoffs
-    - Failure handling: stop pipeline at failing agent, surface error to human
-    - Retry policy: no automatic retries (human decides whether to re-run)
-    - Branch strategy: feature branch per work item, merge after Deployer gate passes
-
-    ## Conventions Reference
-
-    [Verbatim copy of Conventions section from PROJECT_MANIFEST.md.]
+Report: "SOFTWARE_FACTORY_MANIFEST.md written: N components read from the factory,
+M from you, K proposed; C capabilities covered, P partial, G gaps. It describes the
+factory, so keep it with the factory's files."
 
 ---
 
@@ -566,8 +384,8 @@ no relationships, no statuses. Would trigger a follow-up question.]
 Per-Feature: customer places order without phone call; customer tracks through 4
 status stages; staff sees all live orders in one view; staff advances status in one
 click; staff edits menu items.
-Factory-Level: app starts with npm install && npm run dev; all tests pass on clean
+Project-Level: app starts with npm install && npm run dev; all tests pass on clean
 checkout.
-[Good: specific, testable, includes factory-level criteria.]
+[Good: specific, testable, includes project-level criteria.]
 
 <!-- WORKED EXAMPLE END -->
